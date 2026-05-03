@@ -1,0 +1,80 @@
+services:
+    app:
+        build:
+            context: .
+            dockerfile: docker/php/Dockerfile
+        container_name: iris-app
+        restart: unless-stopped
+        working_dir: /var/www/html
+        volumes:
+            - .:/var/www/html
+        environment:
+            PHP_OPCACHE_VALIDATE_TIMESTAMPS: '1'
+        depends_on:
+            mysql:
+                condition: service_healthy
+            redis:
+                condition: service_started
+        networks:
+            - iris
+
+    nginx:
+        image: nginx:stable-alpine
+        container_name: iris-nginx
+        restart: unless-stopped
+        ports:
+            - '8080:80'
+        volumes:
+            - .:/var/www/html:ro
+            - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+        depends_on:
+            - app
+        networks:
+            - iris
+
+    mysql:
+        image: mysql:8.4
+        container_name: iris-mysql
+        restart: unless-stopped
+        environment:
+            MYSQL_ROOT_PASSWORD: iris_root_dev
+            MYSQL_DATABASE: iris
+            MYSQL_USER: iris
+            MYSQL_PASSWORD: iris_secret
+        volumes:
+            - mysql_data:/var/lib/mysql
+        healthcheck:
+            test: ['CMD', 'mysqladmin', 'ping', '-h', 'localhost', '-u', 'root', '-piris_root_dev']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+            start_period: 30s
+        networks:
+            - iris
+
+    redis:
+        image: redis:7-alpine
+        container_name: iris-redis
+        restart: unless-stopped
+        command: redis-server --appendonly yes
+        volumes:
+            - redis_data:/data
+        networks:
+            - iris
+
+    mailhog:
+        image: mailhog/mailhog:latest
+        container_name: iris-mailhog
+        restart: unless-stopped
+        ports:
+            - '8025:8025'
+        networks:
+            - iris
+
+networks:
+    iris:
+        driver: bridge
+
+volumes:
+    mysql_data:
+    redis_data:
